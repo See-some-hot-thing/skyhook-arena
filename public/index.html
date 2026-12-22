@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Skyhook Arena</title><link rel="stylesheet" href="style.css"></head>
+<body><div id="joinPanel" class="panel">
+  <h1>SKYHOOK <span>ARENA</span></h1><p>3D online arcade arena</p>
+  <input id="playerName" maxlength="16" placeholder="Player name" value="Player">
+  <input id="roomCode" maxlength="24" placeholder="Room code" value="arena-1">
+  <div class="row"><button id="redTeam">Join Red</button><button id="blueTeam">Join Blue</button></div>
+  <small>Up to 3 players per room: 1v1 or 1v2. The room is shared by anyone using the same code.</small>
+  <p id="joinError"></p>
+</div>
+<div id="hud" class="hidden"><div id="topbar"><b>SKYHOOK ARENA</b><span id="status">Connecting…</span><button id="settingsBtn">⚙ Controls</button></div>
+ <div id="scoreboard"></div><div id="crosshair">+</div><div id="health">HP 100</div>
+ <div id="mobileControls"><div id="stick"><div id="knob"></div></div>
+ <button class="ctl" id="jumpBtn">JUMP</button><button class="ctl" id="slideBtn">SLIDE</button><button class="ctl" id="hookBtn">HOOK</button>
+ <button class="fire" id="fireLeft">FIRE</button><button class="fire hidden" id="fireRight">FIRE</button>
+ </div>
+</div>
+<div id="settings" class="panel hidden"><h2>Control settings</h2>
+<label>Look sensitivity <input id="sensitivity" type="range" min="0.3" max="3" step="0.1" value="1"></label>
+<label><input id="rightFireToggle" type="checkbox"> Show right fire button</label>
+<p>Drag the control buttons to reposition them. Positions are saved on this device.</p>
+<button id="resetControls">Reset button positions</button><button id="closeSettings">Done</button>
+</div>
+<script src="/socket.io/socket.io.js"></script><script type="module" src="js/main.js"></script></body></html>
