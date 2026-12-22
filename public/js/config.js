@@ -5,8 +5,11 @@ export const CONFIG = {
   slideDuration: 600,
   jumpVelocity: 0.22,
   gravity: 0.011,
-  hookRange: 10,
-  hookCooldown: 1200,
+  playerRadius: 0.55,
+  playerHeight: 1.7,
+  hookRange: 28,
+  hookPullSpeed: 0.52,
+  hookCooldown: 500,
   shotCooldown: 280,
   cameraHeight: 1.55,
   slideCameraHeight: 0.95,
@@ -15,7 +18,8 @@ export const CONFIG = {
     sky: 0x91b5d8,
     red: 0xff5364,
     blue: 0x4e9dff,
-    floor: 0x17243a
+    floor: 0x17243a,
+    cable: 0x111827
   }
 };
 
