@@ -1,12 +1,30 @@
-// Replace these oscillator effects with audio files later if desired.
-export function playSound(type){
-  try{
-    const ctx=playSound.ctx||(playSound.ctx=new (window.AudioContext||window.webkitAudioContext)());
-    const osc=ctx.createOscillator(), gain=ctx.createGain();
-    const presets={shot:[520,.07],jump:[340,.12],hook:[180,.18],hit:[110,.12]};
-    const [freq,duration]=presets[type]||[300,.08];
-    osc.type="sawtooth";osc.frequency.value=freq;gain.gain.setValueAtTime(.05,ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+duration);
-    osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+duration);
-  }catch(e){}
+const PRESETS = {
+  shot:  { freq: 520, endFreq: 160, duration: 0.08, type: "sawtooth", vol: 0.06 },
+  jump:  { freq: 240, endFreq: 480, duration: 0.12, type: "triangle", vol: 0.07 },
+  slide: { freq: 140, endFreq: 80,  duration: 0.22, type: "sine",     vol: 0.08 },
+  hook:  { freq: 220, endFreq: 680, duration: 0.18, type: "square",   vol: 0.04 },
+  hit:   { freq: 120, endFreq: 60,  duration: 0.15, type: "sawtooth", vol: 0.09 }
+};
+
+export function playSound(type) {
+  try {
+    const ctx = playSound.ctx || (playSound.ctx = new (window.AudioContext || window.webkitAudioContext)());
+    if (ctx.state === "suspended") ctx.resume();
+
+    const p = PRESETS[type] || PRESETS.shot;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = p.type;
+    osc.frequency.setValueAtTime(p.freq, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(p.endFreq, ctx.currentTime + p.duration);
+
+    gain.gain.setValueAtTime(p.vol, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + p.duration);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + p.duration);
+  } catch {}
 }
