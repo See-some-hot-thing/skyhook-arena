@@ -1,5 +1,9 @@
 export const CONFIG = {
   arenaSize: 40,
+  mapUrl: "/assets/map.glb",
+  mapScale: 1,
+  mapOffsetY: 0,
+  mapBounds: 19,
   playerSpeed: 0.17,
   slideSpeed: 0.30,
   slideDuration: 600,
