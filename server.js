@@ -9,7 +9,8 @@ const io = new Server(server);
 app.use(express.static("public"));
 
 const rooms = new Map();
-const TICK = 50; // 20Hz server sync
+const TICK = 50;
+const BOUND = 19; // Custom map বড় বা ছোট হলে CONFIG.mapBounds-এর সাথে মিলিয়ে বদলান
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 function roomFor(code) {
@@ -51,14 +52,14 @@ io.on("connection", socket => {
       return cb?.({ ok: false, error: `${chosen.toUpperCase()} team is full (max 2).` });
     }
 
-    const spawnX = chosen === "red" ? -8 : 8;
+    const spawnX = chosen === "red" ? -Math.min(8, BOUND - 2) : Math.min(8, BOUND - 2);
     const spawnYaw = chosen === "red" ? -Math.PI / 2 : Math.PI / 2;
 
     const p = {
       id: socket.id,
       name: String(name || "Player").trim().slice(0, 16) || "Player",
       team: chosen,
-      x: spawnX, y: 1, z: (teamCount === 1 ? 3 : -3),
+      x: spawnX, y: 1, z: teamCount === 1 ? 3 : -3,
       yaw: spawnYaw,
       hp: 100, score: 0, sliding: false, lastShot: 0
     };
@@ -76,9 +77,9 @@ io.on("connection", socket => {
     const r = rooms.get(code);
     const p = r?.players.get(socket.id);
     if (!p || !data) return;
-    p.x = clamp(Number(data.x) || 0, -19, 19);
-    p.y = clamp(Number(data.y) || 1, 0.8, 12);
-    p.z = clamp(Number(data.z) || 0, -19, 19);
+    p.x = clamp(Number(data.x) || 0, -BOUND, BOUND);
+    p.y = clamp(Number(data.y) || 1, 0.8, 16);
+    p.z = clamp(Number(data.z) || 0, -BOUND, BOUND);
     p.yaw = Number(data.yaw) || 0;
     p.sliding = !!data.sliding;
   });
@@ -93,7 +94,6 @@ io.on("connection", socket => {
     const yaw = Number(data?.yaw ?? p.yaw);
     const pitch = Number(data?.pitch ?? 0);
 
-    // Fixed forward vector matching Three.js camera (-sin(yaw), -cos(yaw))
     const cosP = Math.cos(pitch);
     const dx = -Math.sin(yaw) * cosP;
     const dy = Math.sin(pitch);
@@ -123,8 +123,9 @@ setInterval(() => {
       s.z += s.dz * 1.4;
     }
 
+    const limit = BOUND + 3;
     r.shots = r.shots.filter(
-      s => now - s.born < 1800 && Math.abs(s.x) < 22 && Math.abs(s.z) < 22 && s.y > -0.5 && s.y < 16
+      s => now - s.born < 1800 && Math.abs(s.x) < limit && Math.abs(s.z) < limit && s.y > -0.5 && s.y < 20
     );
 
     for (const s of [...r.shots]) {
@@ -139,7 +140,7 @@ setInterval(() => {
             const attacker = r.players.get(s.owner);
             if (attacker) attacker.score += 1;
             p.hp = 100;
-            p.x = p.team === "red" ? -8 : 8;
+            p.x = p.team === "red" ? -Math.min(8, BOUND - 2) : Math.min(8, BOUND - 2);
             p.y = 1;
             p.z = (Math.random() - 0.5) * 8;
             io.to(p.id).emit("respawn", { x: p.x, y: p.y, z: p.z });
