@@ -1,4 +1,5 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
+import { GLTFLoader } from "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js";
 import { CONFIG } from "./config.js";
 
 export class Game {
@@ -9,9 +10,9 @@ export class Game {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(CONFIG.colors.sky);
-    this.scene.fog = new THREE.Fog(CONFIG.colors.sky, 26, 70);
+    this.scene.fog = new THREE.Fog(CONFIG.colors.sky, 32, 95);
 
-    this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 140);
+    this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 180);
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.setSize(innerWidth, innerHeight);
@@ -21,12 +22,10 @@ export class Game {
     this.players = new Map();
     this.shots = new Map();
 
-    // Wall & platform collision list
     this.colliders = [];
     this.grappleMeshes = [];
     this.raycaster = new THREE.Raycaster();
 
-    // ODM Gear hook state
     this.hookState = {
       active: false,
       target: new THREE.Vector3(),
@@ -39,7 +38,8 @@ export class Game {
       grounded: true, lastHook: 0
     };
 
-    this.buildMap();
+    this.setupLights();
+    this.loadCustomMap(CONFIG.mapUrl);
     this.initHookCable();
 
     addEventListener("resize", this.onResize);
@@ -52,6 +52,13 @@ export class Game {
     this.renderer.setSize(innerWidth, innerHeight);
   };
 
+  setupLights() {
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x34445c, 2));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.8);
+    sun.position.set(14, 24, 14);
+    this.scene.add(sun);
+  }
+
   addSolidBox(w, h, d, x, y, z, mat) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     mesh.position.set(x, y, z);
@@ -63,33 +70,28 @@ export class Game {
     return mesh;
   }
 
-  buildMap() {
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x34445c, 2));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.8);
-    sun.position.set(10, 20, 12);
-    this.scene.add(sun);
+  buildDefaultMap() {
+    const size = Math.max(CONFIG.arenaSize, CONFIG.mapBounds * 2 + 2);
+    const half = size / 2;
 
     const floor = new THREE.Mesh(
-      new THREE.BoxGeometry(CONFIG.arenaSize, 0.5, CONFIG.arenaSize),
+      new THREE.BoxGeometry(size, 0.5, size),
       new THREE.MeshStandardMaterial({ color: CONFIG.colors.floor })
     );
     floor.position.y = -0.25;
     this.scene.add(floor);
     this.grappleMeshes.push(floor);
 
-    const grid = new THREE.GridHelper(CONFIG.arenaSize, CONFIG.arenaSize, 0x526783, 0x2a3b55);
+    const grid = new THREE.GridHelper(size, size, 0x526783, 0x2a3b55);
     grid.position.y = 0.01;
     this.scene.add(grid);
 
-    // Outer boundary walls
     const borderMat = new THREE.MeshStandardMaterial({ color: 0x243652 });
-    const half = CONFIG.arenaSize / 2;
-    this.addSolidBox(CONFIG.arenaSize, 6, 1, 0, 3, -half, borderMat);
-    this.addSolidBox(CONFIG.arenaSize, 6, 1, 0, 3, half, borderMat);
-    this.addSolidBox(1, 6, CONFIG.arenaSize, -half, 3, 0, borderMat);
-    this.addSolidBox(1, 6, CONFIG.arenaSize, half, 3, 0, borderMat);
+    this.addSolidBox(size, 6, 1, 0, 3, -half, borderMat);
+    this.addSolidBox(size, 6, 1, 0, 3, half, borderMat);
+    this.addSolidBox(1, 6, size, -half, 3, 0, borderMat);
+    this.addSolidBox(1, 6, size, half, 3, 0, borderMat);
 
-    // Pillars
     const wallMat = new THREE.MeshStandardMaterial({ color: 0x344e70 });
     for (let i = -16; i <= 16; i += 8) {
       for (let j = -16; j <= 16; j += 8) {
@@ -99,11 +101,42 @@ export class Game {
       }
     }
 
-    // Elevated platforms
     const platMat = new THREE.MeshStandardMaterial({ color: 0x526d91 });
     for (const [x, z] of [[-8, -7], [8, 7], [-8, 8], [8, -8]]) {
       this.addSolidBox(5, 0.7, 5, x, 2.2, z, platMat);
     }
+  }
+
+  loadCustomMap(url) {
+    const loader = new GLTFLoader();
+    loader.load(
+      url,
+      gltf => {
+        const root = gltf.scene;
+        root.scale.setScalar(CONFIG.mapScale);
+        root.position.set(0, CONFIG.mapOffsetY, 0);
+        this.scene.add(root);
+
+        root.updateMatrixWorld(true);
+        root.traverse(obj => {
+          if (!obj.isMesh) return;
+          this.grappleMeshes.push(obj);
+
+          const box = new THREE.Box3().setFromObject(obj);
+          if (!box.isEmpty()) {
+            this.colliders.push({ mesh: obj, box });
+          }
+        });
+
+        const bounds = new THREE.Box3().setFromObject(root);
+        console.log("Custom map loaded:", bounds.min, bounds.max);
+      },
+      undefined,
+      err => {
+        console.warn("Custom map load failed, fallback map active:", err);
+        this.buildDefaultMap();
+      }
+    );
   }
 
   initHookCable() {
@@ -141,7 +174,6 @@ export class Game {
     this.hookState.line.visible = false;
   }
 
-  // Horizontal & Vertical collision resolution against all walls and platforms
   resolveCollisions(prevY) {
     const p = this.local;
     const r = CONFIG.playerRadius;
@@ -152,9 +184,8 @@ export class Game {
 
     for (const c of this.colliders) {
       const b = c.box;
-
-      // Landing on top of platform / pillar
       const insideXZ = p.x + r > b.min.x && p.x - r < b.max.x && p.z + r > b.min.z && p.z - r < b.max.z;
+
       if (insideXZ) {
         const prevFeet = prevY - 1;
         if (p.vy <= 0 && prevFeet >= b.max.y - 0.35 && feetY <= b.max.y) {
@@ -163,17 +194,14 @@ export class Game {
           onGround = true;
           continue;
         }
-        // Hitting head on underside of platform
         if (p.vy > 0 && headY >= b.min.y && feetY < b.min.y) {
           p.vy = 0;
           continue;
         }
       }
 
-      // Skip side collision if completely above or below the box
       if (feetY >= b.max.y - 0.15 || headY <= b.min.y + 0.05) continue;
 
-      // Push player out horizontally
       const closestX = Math.max(b.min.x, Math.min(p.x, b.max.x));
       const closestZ = Math.max(b.min.z, Math.min(p.z, b.max.z));
       const dx = p.x - closestX;
@@ -293,7 +321,6 @@ export class Game {
     if (p.sliding && Date.now() > p.slideUntil) p.sliding = false;
 
     if (this.hookState.active) {
-      // ODM Gear smooth cable pull
       const target = this.hookState.target;
       const toTarget = new THREE.Vector3(target.x - p.x, target.y - p.y, target.z - p.z);
       const dist = toTarget.length();
@@ -327,8 +354,9 @@ export class Game {
 
     this.resolveCollisions(prevY);
 
-    p.x = THREE.MathUtils.clamp(p.x, -19.2, 19.2);
-    p.z = THREE.MathUtils.clamp(p.z, -19.2, 19.2);
+    const b = CONFIG.mapBounds;
+    p.x = THREE.MathUtils.clamp(p.x, -b, b);
+    p.z = THREE.MathUtils.clamp(p.z, -b, b);
 
     const eyeH = p.sliding ? CONFIG.slideCameraHeight : CONFIG.cameraHeight;
     this.camera.position.set(p.x, p.y + eyeH - 1, p.z);
@@ -369,9 +397,8 @@ export class Game {
     if (now - this.local.lastHook < CONFIG.hookCooldown) return false;
     this.local.lastHook = now;
 
-    // Shoot ray from center crosshair
     this.raycaster.setFromCamera(new THREE.Vector2(0, 0), this.camera);
-    const hits = this.raycaster.intersectObjects(this.grappleMeshes, false);
+    const hits = this.raycaster.intersectObjects(this.grappleMeshes, true);
 
     if (hits.length > 0 && hits[0].distance <= CONFIG.hookRange) {
       this.hookState.target.copy(hits[0].point);
@@ -379,7 +406,6 @@ export class Game {
       return true;
     }
 
-    // Fallback: shoot cable straight ahead in the air if no wall is in range
     const dir = new THREE.Vector3();
     this.camera.getWorldDirection(dir);
     this.hookState.target.copy(this.camera.position).addScaledVector(dir, 14);
